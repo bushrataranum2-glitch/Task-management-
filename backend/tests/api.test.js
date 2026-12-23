@@ -53,6 +53,36 @@ function registerUser(username, email, password) {
   return request('POST', '/api/auth/register', { username, email, password });
 }
 
+async function registerUserWithDomainList(username, email, password) {
+  const originalFetch = global.fetch;
+  global.fetch = async (url) => {
+    assert.equal(url, 'https://disposable.github.io/disposable-email-domains/domains.json');
+    return {
+      ok: true,
+      json: async () => ['mailinator.com', 'tempmail.net'],
+    };
+  };
+
+  try {
+    return await registerUser(username, email, password);
+  } finally {
+    global.fetch = originalFetch;
+  }
+}
+
+async function registerUserWithoutDomainList(username, email, password) {
+  const originalFetch = global.fetch;
+  global.fetch = async () => {
+    throw new Error('Test domain-list outage.');
+  };
+
+  try {
+    return await registerUser(username, email, password);
+  } finally {
+    global.fetch = originalFetch;
+  }
+}
+
 test.before(async () => {
   await connectDB();
   const previousClientUrl = process.env.CLIENT_URL;
@@ -122,6 +152,31 @@ test('Registration creates accounts directly and validates unique credentials', 
   assert.equal(typoEmail.status, 400);
   assert.match(typoEmail.body.message, /gmail\.com/);
 
+  const malformedEmail = await registerUser(
+    'malformed_user',
+    'name..part@example.com',
+    'password123'
+  );
+  assert.equal(malformedEmail.status, 400);
+  assert.match(malformedEmail.body.message, /valid email/i);
+
+  const unavailableList = await registerUserWithoutDomainList(
+    'list_unavailable',
+    'list_unavailable@taskflow.dev',
+    'password123'
+  );
+  assert.equal(unavailableList.status, 503);
+  assert.match(unavailableList.body.message, /temporarily unavailable/i);
+  assert.equal(await User.findOne({ email: 'list_unavailable@taskflow.dev' }), null);
+
+  const disposableEmail = await registerUserWithDomainList(
+    'temporary_user',
+    'person@mail.mailinator.com',
+    'password123'
+  );
+  assert.equal(disposableEmail.status, 400);
+  assert.match(disposableEmail.body.message, /disposable email addresses/i);
+
   const shortPassword = await registerUser(
     'short_password',
     'short_password@taskflow.dev',
@@ -131,7 +186,7 @@ test('Registration creates accounts directly and validates unique credentials', 
 
   const created = await registerUser(
     'direct_user',
-    'direct_user@taskflow.dev',
+    ' Direct_User@TaskFlow.Dev ',
     'password123'
   );
   assert.equal(created.status, 201);
@@ -145,7 +200,7 @@ test('Registration creates accounts directly and validates unique credentials', 
 
   const duplicateEmail = await registerUser(
     'another_user',
-    'direct_user@taskflow.dev',
+    ' DIRECT_USER@TASKFLOW.DEV ',
     'password123'
   );
   assert.equal(duplicateEmail.status, 409);

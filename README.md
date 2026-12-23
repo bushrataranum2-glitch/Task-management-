@@ -24,7 +24,7 @@ npm install
 npm --prefix backend install
 ```
 
-Copy `.env.example` to `.env` in the project root (PowerShell: `Copy-Item .env.example .env`). Configure the MongoDB connection and a JWT secret of at least 32 characters. Registration creates accounts directly and does not require SMTP configuration.
+Copy `.env.example` to `.env` in the project root (PowerShell: `Copy-Item .env.example .env`). Configure the MongoDB connection and a JWT secret of at least 32 characters. Registration creates accounts directly, validates email addresses, and checks disposable domains against the maintained [disposable-email-domains list](https://disposable.github.io/disposable-email-domains/domains.json). The backend needs outbound HTTPS access to that list.
 
 Start the backend and frontend together:
 

@@ -1,10 +1,13 @@
 const jwt = require('jsonwebtoken');
+const isEmail = require('validator/lib/isEmail');
 const User = require('../models/User');
 const { getJwtSecret } = require('../middleware/authMiddleware');
 const { getLevelInfo } = require('../utils/xpCalculator');
 const { getEffectiveStreak, resolveCalendarDateKey } = require('../utils/streakCalculator');
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const {
+  DisposableDomainListUnavailableError,
+  isDisposableEmail,
+} = require('../utils/disposableEmailDomains');
 
 const COMMON_DOMAIN_TYPOS = {
   'gmail.comm': 'gmail.com',
@@ -87,7 +90,7 @@ const registerUser = async (req, res, next) => {
       });
     }
 
-    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+    if (!isEmail(normalizedEmail)) {
       return res.status(400).json({
         message: 'Please enter a valid email address.',
       });
@@ -128,6 +131,13 @@ const registerUser = async (req, res, next) => {
       });
     }
 
+    if (await isDisposableEmail(normalizedEmail)) {
+      return res.status(400).json({
+        message:
+          'Temporary or disposable email addresses are not allowed. Please use a permanent email address.',
+      });
+    }
+
     const user = await User.create({
       username: trimmedUsername,
       email: normalizedEmail,
@@ -139,6 +149,12 @@ const registerUser = async (req, res, next) => {
       user: sanitizeUser(user, req.headers['x-client-date']),
     });
   } catch (error) {
+    if (error instanceof DisposableDomainListUnavailableError) {
+      return res.status(503).json({
+        message: error.message,
+      });
+    }
+
     if (error.code === 11000) {
       const duplicateFields = [
         ...Object.keys(error.keyPattern || {}),

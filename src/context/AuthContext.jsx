@@ -69,7 +69,11 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (username, email, password) => {
-    const { data } = await api.post('/auth/register', { username, email, password });
+    const { data } = await api.post('/auth/register', {
+      username,
+      email: email.trim().toLowerCase(),
+      password,
+    });
     localStorage.setItem('taskflow_token', data.token);
     setUser(data.user);
     syncThemeFromUser(data.user);

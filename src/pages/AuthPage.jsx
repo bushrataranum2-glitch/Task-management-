@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, Check, User, ArrowRight } from 'lucide-react';
+import isEmail from 'validator/lib/isEmail.js';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
@@ -33,7 +34,11 @@ export default function AuthPage({ mode = 'login' }) {
       setError('Username cannot exceed 30 characters.');
       return;
     }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const validEmail = isRegister
+      ? isEmail(normalizedEmail)
+      : /^\S+@\S+\.\S+$/.test(email.trim());
+    if (!validEmail) {
       setError('Please enter a valid email address.');
       return;
     }
@@ -53,7 +58,7 @@ export default function AuthPage({ mode = 'login' }) {
     setSubmitting(true);
     try {
       if (isRegister) {
-        await register(trimmedUsername, email.trim(), password);
+        await register(trimmedUsername, normalizedEmail, password);
         showSuccess('Welcome to TaskFlow! Your account is ready.');
       } else {
         await login(email.trim(), password);
