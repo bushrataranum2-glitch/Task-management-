@@ -23,6 +23,40 @@ const COMMON_DOMAIN_TYPOS = {
   'hotmial.com': 'hotmail.com',
 };
 
+function logRegistrationEvent(req, event, details = {}) {
+  const diagnostics = req.registrationDiagnostics;
+  console.log('[Auth registration]', {
+    requestId: diagnostics?.id || 'unknown',
+    elapsedMs: diagnostics ? Date.now() - diagnostics.startedAt : undefined,
+    event,
+    ...details,
+  });
+}
+
+function logRegistrationError(req, stage, error) {
+  const diagnostics = req.registrationDiagnostics;
+  const errorName =
+    typeof error?.name === 'string' && /^[A-Za-z0-9_]+$/.test(error.name)
+      ? error.name
+      : 'Error';
+  const errorCode =
+    (typeof error?.code === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(error.code)) ||
+    Number.isInteger(error?.code)
+      ? error.code
+      : undefined;
+
+  console.error('[Auth registration] Operation failed', {
+    requestId: diagnostics?.id || 'unknown',
+    elapsedMs: diagnostics ? Date.now() - diagnostics.startedAt : undefined,
+    stage,
+    errorName,
+    errorCode,
+    smtpResponseCode: Number.isInteger(error?.responseCode)
+      ? error.responseCode
+      : undefined,
+  });
+}
+
 function generateToken(user) {
   return jwt.sign(
     { id: user._id, tokenVersion: user.tokenVersion || 0 },
@@ -69,6 +103,7 @@ function sanitizeUser(user, clientDateKey) {
  */
 const requestRegistrationOtp = async (req, res, next) => {
   try {
+    logRegistrationEvent(req, 'controller-start');
     const { username, email } = req.body;
 
     if (!username || !email) {
@@ -104,8 +139,12 @@ const requestRegistrationOtp = async (req, res, next) => {
       });
     }
 
+    logRegistrationEvent(req, 'email-check-start');
     const existingEmail = await User.findOne({
       email: normalizedEmail,
+    });
+    logRegistrationEvent(req, 'email-check-complete', {
+      found: Boolean(existingEmail),
     });
 
     if (existingEmail) {
@@ -114,8 +153,12 @@ const requestRegistrationOtp = async (req, res, next) => {
       });
     }
 
+    logRegistrationEvent(req, 'username-check-start');
     const existingUsername = await User.findOne({
       username: trimmedUsername,
+    });
+    logRegistrationEvent(req, 'username-check-complete', {
+      found: Boolean(existingUsername),
     });
 
     if (existingUsername) {
@@ -126,8 +169,12 @@ const requestRegistrationOtp = async (req, res, next) => {
 
     const now = new Date();
 
+    logRegistrationEvent(req, 'existing-otp-check-start');
     const existingChallenge = await RegistrationOtp.findOne({
       email: normalizedEmail,
+    });
+    logRegistrationEvent(req, 'existing-otp-check-complete', {
+      found: Boolean(existingChallenge),
     });
 
     if (
@@ -147,6 +194,7 @@ const requestRegistrationOtp = async (req, res, next) => {
     const challengeId = crypto.randomBytes(32).toString('hex');
     const otp = crypto.randomInt(100000, 1000000).toString();
 
+    logRegistrationEvent(req, 'otp-upsert-start');
     const challenge = await RegistrationOtp.findOneAndUpdate(
       { email: normalizedEmail },
       {
@@ -169,10 +217,15 @@ const requestRegistrationOtp = async (req, res, next) => {
         setDefaultsOnInsert: true,
       }
     );
+    logRegistrationEvent(req, 'otp-upsert-complete');
 
     try {
+      logRegistrationEvent(req, 'email-delivery-start');
       await emailService.sendVerificationEmail(normalizedEmail, otp);
+      logRegistrationEvent(req, 'email-delivery-succeeded');
     } catch (error) {
+      logRegistrationEvent(req, 'email-delivery-failed');
+      logRegistrationError(req, 'email-delivery', error);
       await RegistrationOtp.deleteOne({
         _id: challenge._id,
       });
@@ -189,6 +242,7 @@ const requestRegistrationOtp = async (req, res, next) => {
       resendAfterSeconds: RESEND_DELAY_MS / 1000,
     });
   } catch (error) {
+    logRegistrationError(req, 'request-registration-otp', error);
     if (error.code === 11000 && error.keyPattern?.email) {
       return res.status(409).json({
         message: 'Email already exists',
@@ -267,6 +321,7 @@ const resendRegistrationOtp = async (req, res, next) => {
     try {
       await emailService.sendVerificationEmail(challenge.email, otp);
     } catch (error) {
+      logRegistrationError(req, 'resend-email-delivery', error);
       await RegistrationOtp.deleteOne({
         _id: challenge._id,
       });
@@ -281,6 +336,7 @@ const resendRegistrationOtp = async (req, res, next) => {
       resendAfterSeconds: RESEND_DELAY_MS / 1000,
     });
   } catch (error) {
+    logRegistrationError(req, 'resend-registration-otp', error);
     next(error);
   }
 };
@@ -406,6 +462,7 @@ const verifyRegistrationOtp = async (req, res, next) => {
         password: String(password),
       });
     } catch (error) {
+      logRegistrationError(req, 'create-user', error);
       if (error.code === 11000 && error.keyPattern?.email) {
         return res.status(409).json({
           message: 'Email already exists',
@@ -428,6 +485,7 @@ const verifyRegistrationOtp = async (req, res, next) => {
       user: sanitizeUser(user, req.headers['x-client-date']),
     });
   } catch (error) {
+    logRegistrationError(req, 'verify-registration-otp', error);
     next(error);
   }
 };
