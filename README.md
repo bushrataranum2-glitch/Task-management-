@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # TaskFlow
 
 TaskFlow is a task management app with a React frontend and an Express/MongoDB API. It includes task lists and boards, a calendar, productivity analytics, challenges, rewards, achievements, XP, and streak tracking.
@@ -88,3 +89,6 @@ Configure these environment variables in Render:
 Render provides the `PORT` environment variable. The API health check is available at `/api/health`.
 
 Keep deployment secrets in the hosting providers' environment settings; do not commit `.env` files.
+=======
+# Task-management-
+>>>>>>> f189fea740f427c4522981f8e42976bbb012c011
