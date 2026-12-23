@@ -221,7 +221,11 @@ const requestRegistrationOtp = async (req, res, next) => {
 
     try {
       logRegistrationEvent(req, 'email-delivery-start');
-      await emailService.sendVerificationEmail(normalizedEmail, otp);
+      await emailService.sendVerificationEmail(
+        normalizedEmail,
+        otp,
+        req.registrationDiagnostics?.id
+      );
       logRegistrationEvent(req, 'email-delivery-succeeded');
     } catch (error) {
       logRegistrationEvent(req, 'email-delivery-failed');
@@ -319,7 +323,11 @@ const resendRegistrationOtp = async (req, res, next) => {
     }
 
     try {
-      await emailService.sendVerificationEmail(challenge.email, otp);
+      await emailService.sendVerificationEmail(
+        challenge.email,
+        otp,
+        req.registrationDiagnostics?.id
+      );
     } catch (error) {
       logRegistrationError(req, 'resend-email-delivery', error);
       await RegistrationOtp.deleteOne({

@@ -2,6 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import api from '../api/axios';
 import { useTheme } from './ThemeContext';
 
+const EMAIL_REQUEST_TIMEOUT_MS = 60_000;
+
 const AuthContext = createContext(null);
 
 function readLegacyLocalTasks() {
@@ -69,12 +71,20 @@ export function AuthProvider({ children }) {
   };
 
   const beginRegistration = async (username, email) => {
-    const { data } = await api.post('/auth/register', { username, email });
+    const { data } = await api.post(
+      '/auth/register',
+      { username, email },
+      { timeout: EMAIL_REQUEST_TIMEOUT_MS }
+    );
     return data;
   };
 
   const resendRegistrationOtp = async (challengeId) => {
-    const { data } = await api.post('/auth/register/resend', { challengeId });
+    const { data } = await api.post(
+      '/auth/register/resend',
+      { challengeId },
+      { timeout: EMAIL_REQUEST_TIMEOUT_MS }
+    );
     return data;
   };
 
