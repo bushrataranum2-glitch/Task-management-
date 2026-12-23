@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, Check, User, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -8,60 +8,52 @@ export default function AuthPage({ mode = 'login' }) {
   const isRegister = mode === 'register';
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, beginRegistration, resendRegistrationOtp, completeRegistration } = useAuth();
+  const { login, register } = useAuth();
   const { showSuccess } = useToast();
 
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [otp, setOtp] = useState('');
-  const [challengeId, setChallengeId] = useState('');
-  const [resendCountdown, setResendCountdown] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const from = location.state?.from?.pathname || '/dashboard';
 
-  useEffect(() => {
-    if (!challengeId || resendCountdown <= 0) return undefined;
-    const timer = window.setInterval(() => {
-      setResendCountdown((seconds) => Math.max(0, seconds - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [challengeId, resendCountdown]);
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (isRegister && !challengeId && username.trim().length < 3) {
+    const trimmedUsername = username.trim();
+    if (isRegister && trimmedUsername.length < 3) {
       setError('Username must be at least 3 characters.');
+      return;
+    }
+    if (isRegister && trimmedUsername.length > 30) {
+      setError('Username cannot exceed 30 characters.');
       return;
     }
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
       setError('Please enter a valid email address.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (password.length < (isRegister ? 8 : 6)) {
+      setError(
+        isRegister
+          ? 'Password must be at least 8 characters.'
+          : 'Password must be at least 6 characters.'
+      );
       return;
     }
-    if (isRegister && challengeId && !/^\d{6}$/.test(otp)) {
-      setError('Enter the 6-digit verification code.');
+    if (isRegister && password.length > 128) {
+      setError('Password cannot exceed 128 characters.');
       return;
     }
 
     setSubmitting(true);
     try {
       if (isRegister) {
-        if (!challengeId) {
-          const result = await beginRegistration(username.trim(), email.trim());
-          setChallengeId(result.challengeId);
-          setResendCountdown(result.resendAfterSeconds || 60);
-          return;
-        }
-        await completeRegistration(challengeId, otp, password);
+        await register(trimmedUsername, email.trim(), password);
         showSuccess('Welcome to TaskFlow! Your account is ready.');
       } else {
         await login(email.trim(), password);
@@ -78,27 +70,6 @@ export default function AuthPage({ mode = 'login' }) {
     }
   };
 
-  const handleResend = async () => {
-    setError('');
-    setSubmitting(true);
-    try {
-      const result = await resendRegistrationOtp(challengeId);
-      setResendCountdown(result.resendAfterSeconds || 60);
-      setOtp('');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to resend the code. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const changeRegistrationEmail = () => {
-    setChallengeId('');
-    setOtp('');
-    setResendCountdown(0);
-    setError('');
-  };
-
   return (
     <div className="min-h-screen flex flex-col justify-center bg-taskflow-bg dark:bg-slate-950 px-4 py-12">
       <div className="max-w-md w-full mx-auto">
@@ -113,16 +84,10 @@ export default function AuthPage({ mode = 'login' }) {
             TaskFlow
           </Link>
           <h1 className="mt-5 text-xl font-semibold text-slate-900 dark:text-white">
-            {isRegister
-              ? challengeId
-                ? 'Verify your email'
-                : 'Create your account'
-              : 'Sign in to TaskFlow'}
+            {isRegister ? 'Create your account' : 'Sign in to TaskFlow'}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {isRegister && challengeId
-              ? `Enter the 6-digit code sent to ${email}.`
-              : isRegister
+            {isRegister
               ? 'A focused workspace for the things you want to get done.'
               : 'Pick up where you left off.'}
           </p>
@@ -136,7 +101,7 @@ export default function AuthPage({ mode = 'login' }) {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {isRegister && !challengeId && (
+            {isRegister && (
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
                   Username
@@ -147,6 +112,7 @@ export default function AuthPage({ mode = 'login' }) {
                     type="text"
                     required
                     minLength={3}
+                    maxLength={30}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="bushra_dev"
@@ -156,89 +122,49 @@ export default function AuthPage({ mode = 'login' }) {
               </div>
             )}
 
-            {(!isRegister || !challengeId) && (
-              <>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 pl-10 pr-4 py-2 text-[13px] outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
-                    Password
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      minLength={6}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 6 characters"
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 pl-10 pr-10 py-2 text-[13px] outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {isRegister && challengeId && (
-              <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
-                  Verification Code
-                </label>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="text"
+                  type="email"
                   required
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  pattern="\d{6}"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="Enter 6-digit code"
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm tracking-widest text-center outline-none focus:ring-2 focus:ring-blue-500"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 pl-10 pr-4 py-2 text-[13px] outline-none focus:ring-2 focus:ring-blue-500"
                 />
-                <div className="mt-3 flex items-center justify-between text-sm">
-                  <button
-                    type="button"
-                    disabled={submitting || resendCountdown > 0}
-                    onClick={handleResend}
-                    className="font-medium text-taskflow-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Resend OTP'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={changeRegistrationEmail}
-                    className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
-                  >
-                    Change email
-                  </button>
-                </div>
               </div>
-            )}
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={isRegister ? 8 : 6}
+                  maxLength={128}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={isRegister ? 'At least 8 characters' : 'Your password'}
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 pl-10 pr-10 py-2 text-[13px] outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
 
             <button
               type="submit"
@@ -247,14 +173,10 @@ export default function AuthPage({ mode = 'login' }) {
             >
               {submitting
                 ? isRegister
-                  ? challengeId
-                    ? 'Verifying...'
-                    : 'Sending Code...'
+                  ? 'Creating Account...'
                   : 'Signing In...'
                 : isRegister
-                ? challengeId
-                  ? 'Verify & Create Account'
-                  : 'Send Verification Code'
+                ? 'Create Account'
                 : 'Sign In'}
               <ArrowRight className="w-4 h-4" />
             </button>

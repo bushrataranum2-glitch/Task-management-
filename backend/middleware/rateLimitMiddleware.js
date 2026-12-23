@@ -81,11 +81,11 @@ const loginLimiter = createRateLimiter({
   message: 'Too many failed login attempts. Please try again in 15 minutes.',
 });
 
-const registerOtpLimiter = createRateLimiter({
+const registerLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 15,
   keyGenerator: (req) => `reg:${req.ip || req.socket?.remoteAddress || 'unknown'}`,
-  message: 'Too many registration or OTP requests. Please try again later.',
+  message: 'Too many registration requests. Please try again later.',
 });
 
 const sensitiveActionLimiter = createRateLimiter({
@@ -99,6 +99,6 @@ module.exports = {
   createRateLimiter,
   apiLimiter,
   loginLimiter,
-  registerOtpLimiter,
+  registerLimiter,
   sensitiveActionLimiter,
 };

@@ -2,8 +2,6 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import api from '../api/axios';
 import { useTheme } from './ThemeContext';
 
-const EMAIL_REQUEST_TIMEOUT_MS = 60_000;
-
 const AuthContext = createContext(null);
 
 function readLegacyLocalTasks() {
@@ -70,26 +68,8 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
-  const beginRegistration = async (username, email) => {
-    const { data } = await api.post(
-      '/auth/register',
-      { username, email },
-      { timeout: EMAIL_REQUEST_TIMEOUT_MS }
-    );
-    return data;
-  };
-
-  const resendRegistrationOtp = async (challengeId) => {
-    const { data } = await api.post(
-      '/auth/register/resend',
-      { challengeId },
-      { timeout: EMAIL_REQUEST_TIMEOUT_MS }
-    );
-    return data;
-  };
-
-  const completeRegistration = async (challengeId, otp, password) => {
-    const { data } = await api.post('/auth/register/verify', { challengeId, otp, password });
+  const register = async (username, email, password) => {
+    const { data } = await api.post('/auth/register', { username, email, password });
     localStorage.setItem('taskflow_token', data.token);
     setUser(data.user);
     syncThemeFromUser(data.user);
@@ -129,9 +109,7 @@ export function AuthProvider({ children }) {
         user,
         loading,
         login,
-        beginRegistration,
-        resendRegistrationOtp,
-        completeRegistration,
+        register,
         logout,
         refreshUser: fetchMe,
         updateUserState,

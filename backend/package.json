@@ -19,8 +19,7 @@
     "express": "^4.21.2",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^9.13.4",
-    "nodemailer": "^10.6.7"
+    "mongoose": "^9.13.4"
   },
   "devDependencies": {
     "mongodb-memory-server": "^12.0.0",

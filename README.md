@@ -14,7 +14,6 @@ TaskFlow is a task management app with a React frontend and an Express/MongoDB A
 - Node.js 20.19 or newer
 - npm
 - MongoDB, locally or through a hosted provider
-- SMTP credentials for email verification during registration
 
 ## Local development
 
@@ -25,7 +24,7 @@ npm install
 npm --prefix backend install
 ```
 
-Copy `.env.example` to `.env` in the project root (PowerShell: `Copy-Item .env.example .env`). Configure the MongoDB connection, a JWT secret of at least 32 characters, and SMTP settings. Email verification requires working SMTP credentials.
+Copy `.env.example` to `.env` in the project root (PowerShell: `Copy-Item .env.example .env`). Configure the MongoDB connection and a JWT secret of at least 32 characters. Registration creates accounts directly and does not require SMTP configuration.
 
 Start the backend and frontend together:
 
@@ -78,12 +77,6 @@ Configure these environment variables in Render:
 | `MONGO_URI` | MongoDB connection string |
 | `JWT_SECRET` | Long, private signing secret (at least 32 characters) |
 | `JWT_EXPIRES_IN` | Optional token lifetime; defaults to `7d` |
-| `SMTP_HOST` | SMTP server hostname |
-| `SMTP_PORT` | SMTP server port |
-| `SMTP_SECURE` | Set to `true` when the SMTP connection uses TLS |
-| `SMTP_USER` | SMTP username |
-| `SMTP_PASSWORD` | SMTP password |
-| `SMTP_FROM` | Sender address displayed on verification emails |
 | `CLIENT_URL` | Your Netlify site origin, such as `https://your-site.netlify.app` |
 
 Render provides the `PORT` environment variable. The API health check is available at `/api/health`.

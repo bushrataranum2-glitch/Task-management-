@@ -8,18 +8,10 @@ process.env.JWT_SECRET = 'test_jwt_secret_for_taskflow_with_sufficient_length';
 const { connectDB, disconnectDB } = require('../config/db');
 const { createApp } = require('../server');
 const User = require('../models/User');
-const RegistrationOtp = require('../models/RegistrationOtp');
-const emailService = require('../services/emailService');
 const { addDaysToDateKey, formatUTCToDateKey } = require('../utils/streakCalculator');
 
 let server;
 let baseUrl;
-let lastSentOtp;
-let previousSmtpDiagnosticSecret;
-
-emailService.sendVerificationEmail = async (email, otp) => {
-  lastSentOtp = otp;
-};
 
 function request(method, path, body = null, token = null, headers = {}) {
   return new Promise((resolve, reject) => {
@@ -57,25 +49,16 @@ function request(method, path, body = null, token = null, headers = {}) {
   });
 }
 
-async function registerThroughOtp(username, email, password) {
-  const start = await request('POST', '/api/auth/register', { username, email });
-  assert.equal(start.status, 202);
-  const verify = await request('POST', '/api/auth/register/verify', {
-    challengeId: start.body.challengeId,
-    otp: lastSentOtp,
-    password,
-  });
-  return verify;
+function registerUser(username, email, password) {
+  return request('POST', '/api/auth/register', { username, email, password });
 }
 
 test.before(async () => {
   await connectDB();
   const previousClientUrl = process.env.CLIENT_URL;
   const previousNodeEnv = process.env.NODE_ENV;
-  previousSmtpDiagnosticSecret = process.env.SMTP_DIAGNOSTIC_SECRET;
   process.env.CLIENT_URL = 'https://taskflow-test.netlify.app';
   process.env.NODE_ENV = 'test';
-  process.env.SMTP_DIAGNOSTIC_SECRET = 'test_smtp_diagnostic_secret_32_bytes_minimum';
   let app;
   try {
     app = createApp();
@@ -98,26 +81,7 @@ test.after(async () => {
   if (server) {
     await new Promise((resolve) => server.close(resolve));
   }
-  if (previousSmtpDiagnosticSecret === undefined) {
-    delete process.env.SMTP_DIAGNOSTIC_SECRET;
-  } else {
-    process.env.SMTP_DIAGNOSTIC_SECRET = previousSmtpDiagnosticSecret;
-  }
   await disconnectDB();
-});
-
-test('SMTP diagnostic endpoint rejects missing and invalid bearer secrets', async () => {
-  const missingSecret = await request('GET', '/api/diagnostics/smtp-connectivity');
-  assert.equal(missingSecret.status, 401);
-
-  const invalidSecret = await request(
-    'GET',
-    '/api/diagnostics/smtp-connectivity',
-    null,
-    null,
-    { Authorization: 'Bearer invalid-diagnostic-token' }
-  );
-  assert.equal(invalidSecret.status, 401);
 });
 
 test('CORS allows the configured Netlify origin and local development origins', async () => {
@@ -142,96 +106,70 @@ test('CORS allows the configured Netlify origin and local development origins', 
   }
 });
 
-test('Registration requires a valid, unexpired OTP and limits incorrect attempts', async () => {
+test('Registration creates accounts directly and validates unique credentials', async () => {
   const invalidEmail = await request('POST', '/api/auth/register', {
-    username: 'otp_user',
+    username: 'invalid_user',
     email: 'not-an-email',
+    password: 'password123',
   });
   assert.equal(invalidEmail.status, 400);
 
   const typoEmail = await request('POST', '/api/auth/register', {
-    username: 'otp_user',
+    username: 'invalid_user',
     email: 'person@gmail.comm',
+    password: 'password123',
   });
   assert.equal(typoEmail.status, 400);
   assert.match(typoEmail.body.message, /gmail\.com/);
 
-  const started = await request('POST', '/api/auth/register', {
-    username: 'otp_user',
-    email: 'otp_user@taskflow.dev',
-  });
-  assert.equal(started.status, 202);
-  assert.equal(await User.findOne({ email: 'otp_user@taskflow.dev' }), null);
-
-  const challenge = await RegistrationOtp.findOne({ email: 'otp_user@taskflow.dev' });
-  assert.ok(challenge);
-  assert.notEqual(challenge.otpHash, lastSentOtp);
-  assert.ok(challenge.expiresAt.getTime() > Date.now());
-  assert.ok(challenge.expiresAt.getTime() <= Date.now() + 5 * 60 * 1000);
-
-  const earlyResend = await request('POST', '/api/auth/register/resend', {
-    challengeId: started.body.challengeId,
-  });
-  assert.equal(earlyResend.status, 429);
-
-  for (let attempt = 1; attempt <= 5; attempt += 1) {
-    const incorrect = await request('POST', '/api/auth/register/verify', {
-      challengeId: started.body.challengeId,
-      otp: '000000',
-      password: 'password123',
-    });
-    assert.equal(incorrect.status, attempt === 5 ? 429 : 400);
-  }
-  assert.equal(await User.findOne({ email: 'otp_user@taskflow.dev' }), null);
-
-  const resendStart = await request('POST', '/api/auth/register', {
-    username: 'resend_user',
-    email: 'resend_user@taskflow.dev',
-  });
-  assert.equal(resendStart.status, 202);
-  const originalOtp = lastSentOtp;
-  await RegistrationOtp.updateOne(
-    { email: 'resend_user@taskflow.dev' },
-    { $set: { lastSentAt: new Date(Date.now() - 61 * 1000) } }
+  const shortPassword = await registerUser(
+    'short_password',
+    'short_password@taskflow.dev',
+    'short'
   );
-  const resent = await request('POST', '/api/auth/register/resend', {
-    challengeId: resendStart.body.challengeId,
-  });
-  assert.equal(resent.status, 200);
-  assert.notEqual(lastSentOtp, originalOtp);
-  const oldOtp = await request('POST', '/api/auth/register/verify', {
-    challengeId: resendStart.body.challengeId,
-    otp: originalOtp,
-    password: 'password123',
-  });
-  assert.equal(oldOtp.status, 400);
-  const resentOtp = await request('POST', '/api/auth/register/verify', {
-    challengeId: resendStart.body.challengeId,
-    otp: lastSentOtp,
-    password: 'password123',
-  });
-  assert.equal(resentOtp.status, 201);
-  await User.deleteOne({ email: 'resend_user@taskflow.dev' });
+  assert.equal(shortPassword.status, 400);
 
-  const expiredStart = await request('POST', '/api/auth/register', {
-    username: 'expired_user',
-    email: 'expired_user@taskflow.dev',
-  });
-  assert.equal(expiredStart.status, 202);
-  await RegistrationOtp.updateOne(
-    { email: 'expired_user@taskflow.dev' },
-    { $set: { expiresAt: new Date(Date.now() - 1000) } }
+  const created = await registerUser(
+    'direct_user',
+    'direct_user@taskflow.dev',
+    'password123'
   );
-  const expired = await request('POST', '/api/auth/register/verify', {
-    challengeId: expiredStart.body.challengeId,
-    otp: lastSentOtp,
+  assert.equal(created.status, 201);
+  assert.ok(created.body.token);
+  assert.equal(created.body.user.username, 'direct_user');
+
+  const storedUser = await User.findOne({ email: 'direct_user@taskflow.dev' }).select('+password');
+  assert.ok(storedUser);
+  assert.notEqual(storedUser.password, 'password123');
+  assert.equal(await storedUser.matchPassword('password123'), true);
+
+  const duplicateEmail = await registerUser(
+    'another_user',
+    'direct_user@taskflow.dev',
+    'password123'
+  );
+  assert.equal(duplicateEmail.status, 409);
+  assert.match(duplicateEmail.body.message, /email/i);
+
+  const duplicateUsername = await registerUser(
+    'direct_user',
+    'different_email@taskflow.dev',
+    'password123'
+  );
+  assert.equal(duplicateUsername.status, 409);
+  assert.match(duplicateUsername.body.message, /username/i);
+
+  const login = await request('POST', '/api/auth/login', {
+    email: 'direct_user@taskflow.dev',
     password: 'password123',
   });
-  assert.equal(expired.status, 410);
+  assert.equal(login.status, 200);
+  assert.ok(login.body.token);
+  await User.deleteOne({ email: 'direct_user@taskflow.dev' });
 });
 
 test('Changing a password revokes previous JWTs but allows login with the new password', async () => {
-  const registration = await registerThroughOtp(
+  const registration = await registerUser(
     'password_change_user',
     'password_change@taskflow.dev',
     'oldpassword123'
@@ -271,7 +209,7 @@ test('Full TaskFlow MERN Workflow: Auth, CRUD, Gamification, Streaks, Challenges
   const tomorrowKey = addDaysToDateKey(todayKey, 1);
 
   // 1. Register User A
-  const regA = await registerThroughOtp('bushra_dev', 'bushra@taskflow.dev', 'password123');
+  const regA = await registerUser('bushra_dev', 'bushra@taskflow.dev', 'password123');
   assert.equal(regA.status, 201);
   assert.ok(regA.body.token);
   assert.equal(regA.body.user.level, 1);
@@ -287,6 +225,7 @@ test('Full TaskFlow MERN Workflow: Auth, CRUD, Gamification, Streaks, Challenges
   const dupEmail = await request('POST', '/api/auth/register', {
     username: 'another_name',
     email: 'bushra@taskflow.dev',
+    password: 'password123',
   });
   assert.equal(dupEmail.status, 409);
 
@@ -447,7 +386,7 @@ test('Full TaskFlow MERN Workflow: Auth, CRUD, Gamification, Streaks, Challenges
   assert.equal(dashRes.body.weeklyProductivity.length, 7);
 
   // 12. Register User B and verify task privacy & leaderboard isolation
-  const regB = await registerThroughOtp('alex_user', 'alex@taskflow.dev', 'password123');
+  const regB = await registerUser('alex_user', 'alex@taskflow.dev', 'password123');
   assert.equal(regB.status, 201);
   const tokenB = regB.body.token;
 
