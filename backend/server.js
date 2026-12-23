@@ -26,11 +26,20 @@ const challengeRoutes = require('./routes/challengeRoutes');
 
 function createApp() {
   const app = express();
+  const configuredOrigins = (process.env.CLIENT_URL || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const developmentOrigins =
+    process.env.NODE_ENV === 'production'
+      ? []
+      : ['http://localhost:5173', 'http://127.0.0.1:5173'];
+  const allowedOrigins = [...new Set([...configuredOrigins, ...developmentOrigins])];
 
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(
     cors({
-      origin: process.env.CLIENT_URL || ['http://localhost:5173', 'http://127.0.0.1:5173'],
+      origin: allowedOrigins,
       credentials: true,
     })
   );

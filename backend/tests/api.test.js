@@ -69,7 +69,19 @@ async function registerThroughOtp(username, email, password) {
 
 test.before(async () => {
   await connectDB();
-  const app = createApp();
+  const previousClientUrl = process.env.CLIENT_URL;
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.CLIENT_URL = 'https://taskflow-test.netlify.app';
+  process.env.NODE_ENV = 'test';
+  let app;
+  try {
+    app = createApp();
+  } finally {
+    if (previousClientUrl === undefined) delete process.env.CLIENT_URL;
+    else process.env.CLIENT_URL = previousClientUrl;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
   await new Promise((resolve) => {
     server = app.listen(0, () => {
       const addr = server.address();
@@ -84,6 +96,28 @@ test.after(async () => {
     await new Promise((resolve) => server.close(resolve));
   }
   await disconnectDB();
+});
+
+test('CORS allows the configured Netlify origin and local development origins', async () => {
+  for (const origin of [
+    'https://taskflow-test.netlify.app',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ]) {
+    const response = await fetch(`${baseUrl}/api/health`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: origin,
+        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+      },
+    });
+
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('access-control-allow-origin'), origin);
+    assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+    assert.match(response.headers.get('access-control-allow-headers') || '', /authorization/i);
+  }
 });
 
 test('Registration requires a valid, unexpired OTP and limits incorrect attempts', async () => {
