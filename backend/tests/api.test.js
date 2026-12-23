@@ -15,6 +15,7 @@ const { addDaysToDateKey, formatUTCToDateKey } = require('../utils/streakCalcula
 let server;
 let baseUrl;
 let lastSentOtp;
+let previousSmtpDiagnosticSecret;
 
 emailService.sendVerificationEmail = async (email, otp) => {
   lastSentOtp = otp;
@@ -71,8 +72,10 @@ test.before(async () => {
   await connectDB();
   const previousClientUrl = process.env.CLIENT_URL;
   const previousNodeEnv = process.env.NODE_ENV;
+  previousSmtpDiagnosticSecret = process.env.SMTP_DIAGNOSTIC_SECRET;
   process.env.CLIENT_URL = 'https://taskflow-test.netlify.app';
   process.env.NODE_ENV = 'test';
+  process.env.SMTP_DIAGNOSTIC_SECRET = 'test_smtp_diagnostic_secret_32_bytes_minimum';
   let app;
   try {
     app = createApp();
@@ -95,7 +98,26 @@ test.after(async () => {
   if (server) {
     await new Promise((resolve) => server.close(resolve));
   }
+  if (previousSmtpDiagnosticSecret === undefined) {
+    delete process.env.SMTP_DIAGNOSTIC_SECRET;
+  } else {
+    process.env.SMTP_DIAGNOSTIC_SECRET = previousSmtpDiagnosticSecret;
+  }
   await disconnectDB();
+});
+
+test('SMTP diagnostic endpoint rejects missing and invalid bearer secrets', async () => {
+  const missingSecret = await request('GET', '/api/diagnostics/smtp-connectivity');
+  assert.equal(missingSecret.status, 401);
+
+  const invalidSecret = await request(
+    'GET',
+    '/api/diagnostics/smtp-connectivity',
+    null,
+    null,
+    { Authorization: 'Bearer invalid-diagnostic-token' }
+  );
+  assert.equal(invalidSecret.status, 401);
 });
 
 test('CORS allows the configured Netlify origin and local development origins', async () => {

@@ -23,6 +23,7 @@ const taskRoutes = require('./routes/taskRoutes');
 const userRoutes = require('./routes/userRoutes');
 const gamificationRoutes = require('./routes/gamificationRoutes');
 const challengeRoutes = require('./routes/challengeRoutes');
+const diagnosticRoutes = require('./routes/diagnosticRoutes');
 
 function createApp() {
   const app = express();
@@ -54,6 +55,7 @@ function createApp() {
   app.use('/api/users', userRoutes);
   app.use('/api/gamification', gamificationRoutes);
   app.use('/api/challenges', challengeRoutes);
+  app.use('/api/diagnostics', diagnosticRoutes);
 
   // Serve built Vite frontend in production if dist/ exists
   const distDir = path.join(__dirname, '..', 'dist');
