@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>TaskFlow — Gamified Task Management</title>
+    <script>
+      (function () {
+        try {
+          var legacyTheme = localStorage.getItem('theme');
+          var scheme = localStorage.getItem('color-scheme');
+          var resolved = scheme || legacyTheme || 'light dark';
+          var meta = document.querySelector('meta[name="color-scheme"]');
+          if (meta) meta.content = resolved;
+
+          var isDark =
+            resolved === 'dark' ||
+            (resolved === 'light dark' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-taskflow-bg text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
