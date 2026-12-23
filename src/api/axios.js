@@ -1,9 +1,22 @@
 import axios from 'axios';
 import { getLocalDateKey } from '../utils/dateUtils';
 
+const defaultApiUrl = import.meta.env.PROD
+  ? 'https://task-management-2rbz.onrender.com'
+  : '';
+const configuredApiUrl = (import.meta.env.VITE_API_URL || defaultApiUrl)
+  .trim()
+  .replace(/\/+$/, '');
+const apiBaseUrl = configuredApiUrl
+  ? /\/api$/i.test(configuredApiUrl)
+    ? configuredApiUrl
+    : `${configuredApiUrl}/api`
+  : '/api';
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: apiBaseUrl,
   timeout: 15000,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
